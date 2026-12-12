@@ -1,0 +1,406 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bbm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../../Problem_1/plots/}}
+
+\newcommand{\Pb}{\mathbb{P}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Pn}{\bar{P}_n}
+\newcommand{\phat}{\hat{p}_{n,x,K}}
+
+\title{Gaussian Approximation of a Poisson Distribution}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Problem statement}
+
+Let $P_n \sim \mathrm{Poisson}(n)$ be a random variable with parameter $n$. Recall that:
+\[
+  \Pb(P_n = k) = e^{-n}\frac{n^k}{k!}, \quad \forall k \in \N
+\]
+with $\E[P_n] = n$ and $\mathrm{Var}(P_n) = n$.
+
+We consider the standardized variable:
+\[
+  \Pn = \frac{P_n - n}{\sqrt{n}}
+\]
+and the maximum error between its cumulative distribution function and that of the standard normal distribution:
+\[
+  \alpha_n = \sup_{x\in\R} \bigl|\Pb(\Pn \le x) - \Phi(x)\bigr|,
+\]
+where $\Phi$ is the cumulative distribution function of $\mathcal{N}(0,1)$.
+
+\section{Reducing the domain of study}
+
+We show that we can restrict ourselves to $x \in [-3,3]$. To do so, we bound the distribution tails using a convexity inequality.
+
+Indeed, for all $x$,
+\[
+  \bigl|\Pb(\Pn \le x) - \Phi(x)\bigr| \le \bigl(1 - \Pb(\Pn \le x)\bigr) + (1 - \Phi(x)).
+\]
+
+For all $x$,
+\[
+  \bigl|\Pb(\Pn \le x) - \Phi(x)\bigr| \le \Pb(\Pn > x) + (1 - \Phi(x)).
+\]
+
+\subsection{Convexity inequality}
+
+For all $\theta > 0$, by Markov's inequality applied to $e^{\theta P_n}$ (the exponential function is convex):
+\[
+  \Pb(\Pn > x) = \Pb(P_n > n + \sqrt{n}x) \le \frac{\E[e^{\theta P_n}]}{e^{\theta(n+\sqrt{n}x)}}.
+\]
+
+The moment generating function of $P_n$ is:
+\[
+  \E[e^{\theta P_n}] = \exp\bigl(n(e^\theta - 1)\bigr).
+\]
+
+Hence:
+\[
+  \Pb(\Pn > x) \le \exp\bigl(n(e^\theta - 1) - n\theta - \sqrt{n}\theta x\bigr).
+\]
+
+Let $\varphi_n(\theta) = n(e^\theta - 1 - \theta) - \sqrt{n}\theta x$. The function $\theta \mapsto e^\theta - 1 - \theta$ is convex (its second derivative is $e^\theta > 0$), so $\varphi_n$ has a unique minimum.
+
+\subsection{Computing the minimum}
+
+Setting the derivative to zero:
+\[
+  \varphi_n'(\theta) = n(e^\theta - 1) - \sqrt{n}x = 0 \quad\Rightarrow\quad e^\theta = 1 + \frac{x}{\sqrt{n}}.
+\]
+
+By convexity, this point is the minimum. We get:
+\[
+  \theta_n(x) = \ln\left(1 + \frac{x}{\sqrt{n}}\right).
+\]
+
+Substituting:
+\[
+  \varphi_n(\theta_n(x)) = n\left(1 + \frac{x}{\sqrt{n}} - 1 - \ln\left(1 + \frac{x}{\sqrt{n}}\right)\right) - \sqrt{n}x\ln\left(1 + \frac{x}{\sqrt{n}}\right).
+\]
+
+That is, with $u = \frac{x}{\sqrt{n}}$:
+\[
+  \varphi_n = n\bigl(u - (1+u)\ln(1+u)\bigr).
+\]
+
+\subsection{Explicit bound for \texorpdfstring{$x \ge 3$}{x >= 3}}
+
+We use the classical inequality $\ln(1+u) \ge \frac{2u}{2+u}$ for $u > 0$ (it can be checked by studying the function $f(u) = \ln(1+u) - \frac{2u}{2+u}$, whose derivative is $\frac{u^2}{(1+u)(2+u)^2} \ge 0$, with $f(0) = 0$). Then:
+\[
+  u - (1+u)\ln(1+u) \le u - (1+u)\cdot\frac{2u}{2+u}
+  = \frac{u(2+u) - 2u(1+u)}{2+u}
+  = \frac{2u + u^2 - 2u - 2u^2}{2+u}
+  = -\frac{u^2}{2+u}.
+\]
+
+Therefore:
+\[
+  \varphi_n \le -n\cdot\frac{u^2}{2+u} = -\frac{x^2}{2 + x/\sqrt{n}}.
+\]
+
+Thus, for $x \ge 3$ and $n \ge 1$:
+\[
+  \Pb(\Pn > x) \le \exp\left(-\frac{x^2}{2 + x/\sqrt{n}}\right)
+  \le \exp\left(-\frac{9}{2 + 3/\sqrt{n}}\right)
+  \le e^{-9/5} = e^{-1.8} \approx 0.165.
+\]
+
+For $x = 3$, this bound is already small. For $x > 3$, it decreases exponentially fast.
+
+Moreover, $1 - \Phi(3) \approx 0.0013$.
+
+\subsection{The case \texorpdfstring{$x < -3$}{x < -3}}
+
+By symmetry, $\Pb(\Pn < -3) = \Pb(P_n < n - 3\sqrt{n})$. We can apply the same inequality to $-P_n$, or, for negative $x$, write $\Pb(\Pn < x) = \Pb(-\Pn > -x)$ and use the same method (the computations are symmetric). We obtain the same bound.
+
+Thus, for $|x| > 3$, the quantity $|\Pb(\Pn \le x) - \Phi(x)|$ is bounded by $0.165 + (1 - \Phi(3))$, and $1 - \Phi(3) \approx 0.0013$. The error is therefore less than $0.17$, but more importantly it decreases very quickly as $|x|$ grows. We can therefore restrict the study to $x \in [-3,3]$ without significant loss when evaluating $\alpha_n$.
+
+\subsection{Numerical justification of the restriction to \texorpdfstring{$[-3,3]$}{[-3,3]}}
+
+The problem with the explicit bound is that it is rather loose: it gives a bound of about $0.17$ for $x \ge 3$, which does not allow a precise estimate of $\alpha_n$. Moreover, this approach only provides a theoretical upper bound, not the actual value of the error.
+
+To confirm numerically that we can legitimately restrict ourselves to $x \in [-3,3]$, we compute, for $n = 1000$, the maximum error inside and outside this interval.
+
+We obtain the following results:
+\begin{itemize}
+  \item Maximum error in $[-3,3]$: $0.008409$
+  \item Maximum error outside $[-3,3]$: $0.000117$
+  \item Ratio: $1.39\%$
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{error_n1000.png}
+  \caption{Approximation error for $n = 1000$. The vertical dashed lines mark $x = -3$ and $x = 3$.}
+  \label{fig:erreur_n1000}
+\end{figure}
+
+The error outside $[-3,3]$ is only $1.4\%$ of the maximum error. It is therefore negligible, which validates the restriction to $[-3,3]$ for the study of $\alpha_n$.
+
+\section{Computing \texorpdfstring{$\alpha_n$}{alpha\_n} in \texorpdfstring{$O(\sqrt{n})$}{O(sqrt(n))} operations}
+
+We want to evaluate:
+\[
+  \alpha_n = \sup_{x\in[-3,3]} |F_n(x) - \Phi(x)|,
+\]
+where $F_n(x) = \Pb(\Pn \le x) = \Pb(P_n \le n + \sqrt{n}x)$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{cdf_comparison_n100.png}
+  \caption{Comparison of the cumulative distribution function of $\Pn$ (standardized Poisson) and $\Phi$ (normal) for $n = 100$.}
+  \label{fig:comparaison}
+\end{figure}
+
+\subsection{Adapted discretization}
+
+The function $x \mapsto F_n(x)$ is piecewise constant, with jumps at the points $x_m = \frac{m-n}{\sqrt{n}}$ for $m \in \N$. The supremum of $|F_n(x) - \Phi(x)|$ over $[-3,3]$ is therefore attained at one of these $x_m$.
+
+We restrict ourselves to the $m$ such that $x_m \in [-3,3]$, that is:
+\[
+  \lceil n - 3\sqrt{n}\rceil \le m \le \lfloor n + 3\sqrt{n}\rfloor.
+\]
+
+There are about $6\sqrt{n} + 1$ such $m$, i.e.\ $O(\sqrt{n})$.
+
+\subsection{Algorithm}
+
+For each $m$ in this range:
+\begin{enumerate}
+  \item Compute $F_n(x_m) = \Pb(P_n \le m)$ (Poisson cumulative distribution function at $m$).
+  \item Compute $\Phi(x_m)$ (normal cumulative distribution function).
+  \item Evaluate the difference $|F_n(x_m) - \Phi(x_m)|$.
+\end{enumerate}
+We take the maximum of these differences.
+
+\subsection{Complexity}
+
+With an efficient numerical library (such as SciPy), computing $\Pb(P_n \le m)$ for a given $m$ takes constant time $O(1)$, as does $\Phi(x_m)$. Since there are $O(\sqrt{n})$ points to test, the total complexity is $O(\sqrt{n})$.
+
+\section{Rate of convergence of \texorpdfstring{$\alpha_n$}{alpha\_n}}
+
+We want to determine whether $\alpha_n$ tends to $0$ faster than $1/\sqrt{n}$.
+
+The central limit theorem ensures that $F_n(x) \to \Phi(x)$ for all $x$, but gives no rate. We want to know whether convergence is faster than $1/\sqrt{n}$.
+
+\subsection{Lower bound: \texorpdfstring{$\alpha_n \ge c/\sqrt{n}$}{alpha\_n >= c/sqrt(n)}}
+
+We first show that we cannot do better than $1/\sqrt{n}$. For $x = 1$, consider $k = n + \sqrt{n}$. By Stirling's formula:
+\[
+  k! = \sqrt{2\pi k}\left(\frac{k}{e}\right)^k e^{\theta_k/(12k)}, \quad 0 < \theta_k < 1.
+\]
+
+Then:
+\[
+  p_k = e^{-n}\frac{n^k}{k!} = \frac{1}{\sqrt{2\pi k}}\exp\left(-n + k\ln n + k - k\ln k - \frac{\theta_k}{12k}\right).
+\]
+
+We have $k\ln k = k\ln n + k\ln(1 + 1/\sqrt{n})$. Using $\ln(1+u) = u - u^2/2 + u^3/3 + O(u^4)$ with $u = 1/\sqrt{n}$, we get:
+\[
+  k\ln k = k\ln n + \sqrt{n} + \frac{1}{2} - \frac{1}{3\sqrt{n}} + O\left(\frac{1}{n}\right).
+\]
+
+Then $-n + k\ln n + k - k\ln k = -\frac{1}{2} + \frac{1}{3\sqrt{n}} + O(1/n)$. Hence:
+\[
+  p_k = \frac{1}{\sqrt{2\pi n}}e^{-1/2}\exp\left(\frac{1}{3\sqrt{n}} + O\left(\frac{1}{n}\right)\right)\left(1 + O\left(\frac{1}{\sqrt{n}}\right)\right).
+\]
+
+Therefore $p_k = \frac{e^{-1/2}}{\sqrt{2\pi n}} + o\left(\frac{1}{\sqrt{n}}\right)$.
+
+The cumulative distribution function $F_n$ is constant on the interval $[x_{k-1}, x_k[$ where $x_{k-1} = \frac{(n + \sqrt{n} - 1) - n}{\sqrt{n}} = 1 - \frac{1}{\sqrt{n}}$ and $x_k = 1$. More precisely:
+\[
+  F_n(x) = \Pb(P_n \le n + \sqrt{n} - 1) \quad \text{for } x \in [1 - 1/\sqrt{n}, 1[,
+\]
+and $F_n(1) = \Pb(P_n \le n + \sqrt{n}) = F_n(1^-) + p_k$.
+
+Thus $F_n$ jumps by $p_k$ at the point $x = 1$:
+\[
+  F_n(1) - F_n(1^-) = p_k.
+\]
+
+The function $\Phi$ is continuous, so $\Phi(1^-) = \Phi(1)$. Consider the value of $|F_n(x) - \Phi(x)|$ just before the jump, at $x = 1 - \varepsilon$ with $\varepsilon \to 0^+$:
+\[
+  |F_n(1^-) - \Phi(1)| = |(F_n(1) - p_k) - \Phi(1)|.
+\]
+
+By the triangle inequality:
+\[
+  |F_n(1) - \Phi(1)| \ge \bigl||F_n(1^-) - \Phi(1)| - p_k\bigr|.
+\]
+
+But we can get a simpler bound: either $|F_n(1^-) - \Phi(1)|$ or $|F_n(1) - \Phi(1)|$ is at least $p_k/2$. Indeed, if $|F_n(1^-) - \Phi(1)| \ge p_k/2$, then $\alpha_n \ge p_k/2$. Otherwise, $|F_n(1^-) - \Phi(1)| < p_k/2$, and then:
+\[
+  |F_n(1) - \Phi(1)| = |F_n(1^-) + p_k - \Phi(1)| \ge p_k - |F_n(1^-) - \Phi(1)| > p_k - p_k/2 = p_k/2.
+\]
+
+In both cases, $\alpha_n \ge p_k/2$. Hence:
+\[
+  \alpha_n \ge \frac{1}{2}p_k = \frac{1}{2}\left(\frac{e^{-1/2}}{\sqrt{2\pi n}} + o\left(\frac{1}{\sqrt{n}}\right)\right)
+  = \frac{e^{-1/2}}{2\sqrt{2\pi}}\cdot\frac{1}{\sqrt{n}} + o\left(\frac{1}{\sqrt{n}}\right).
+\]
+
+Let $c = \frac{e^{-1/2}}{2\sqrt{2\pi}} \approx 0.12$. For $n$ large enough, $\alpha_n \ge \frac{c}{\sqrt{n}}$.
+
+\subsection{Upper bound: \texorpdfstring{$\alpha_n \le C/\sqrt{n}$}{alpha\_n <= C/sqrt(n)}}
+
+We use the following characterization: for two random variables $X$ and $Y$ with cumulative distribution functions $F$ and $G$,
+\[
+  \sup_x |F(x) - G(x)| = \frac{1}{2}\sup_{\|f\|_\infty \le 1} |\E[f(X)] - \E[f(Y)]|,
+\]
+where the supremum is taken over bounded (or Lipschitz) functions $f$. Here we use $C^2$ functions $f$ that are bounded, with bounded derivatives.
+
+Let $f$ be a $C^2$ function such that $\|f\|_\infty \le 1$, $\|f'\|_\infty \le 1$, $\|f''\|_\infty \le 1$. We compare $\E[f(\Pn)]$ and $\E[f(Z)]$ where $Z \sim \mathcal{N}(0,1)$.
+
+We write $\Pn = \frac{1}{\sqrt{n}}\sum_{i=1}^n (X_i - 1)$ with independent $X_i \sim \mathrm{Poisson}(1)$. Let $Y_i = X_i - 1$, with zero mean, unit variance, and $\E[|Y_i|^3] < \infty$.
+
+Define:
+\[
+  S_n^{(i)} = \frac{1}{\sqrt{n}}\left(\sum_{j=1}^{i-1} Z_j + \sum_{j=i+1}^n Y_j\right).
+\]
+with independent $Z_i \sim \mathcal{N}(0,1)$.
+
+Then:
+\[
+  \E[f(\Pn)] - \E[f(Z)] = \sum_{i=1}^n \left(\E\left[f\left(S_n^{(i)} + \frac{Y_i}{\sqrt{n}}\right)\right] - \E\left[f\left(S_n^{(i)} + \frac{Z_i}{\sqrt{n}}\right)\right]\right).
+\]
+
+For each term, we expand $f$ to second order:
+\[
+  f\left(S + \frac{Y}{\sqrt{n}}\right) = f(S) + \frac{Y}{\sqrt{n}}f'(S) + \frac{Y^2}{2n}f''(S) + \frac{Y^3}{6n^{3/2}}f'''(\xi).
+\]
+
+Taking expectations and using $\E[Y_i] = 0$ and $\E[Y_i^2] = 1$:
+\[
+  \E\left[f\left(S + \frac{Y_i}{\sqrt{n}}\right)\right] = \E[f(S)] + \frac{1}{2n}\E[f''(S)] + \frac{1}{6n^{3/2}}\E[Y_i^3 f'''(\xi)].
+\]
+
+Likewise for $Z_i$ (standard Gaussian): $\E[Z_i] = 0$, $\E[Z_i^2] = 1$, and $\E[Z_i^3] = 0$. So the term of order $1/n^{3/2}$ vanishes:
+\[
+  \E\left[f\left(S + \frac{Z_i}{\sqrt{n}}\right)\right] = \E[f(S)] + \frac{1}{2n}\E[f''(S)].
+\]
+
+The difference is therefore:
+\[
+  \left|\E\left[f\left(S + \frac{Y_i}{\sqrt{n}}\right)\right] - \E\left[f\left(S + \frac{Z_i}{\sqrt{n}}\right)\right]\right| \le \frac{C}{n^{3/2}}\E[|Y_i|^3] \le \frac{C'}{n^{3/2}}.
+\]
+
+Summing over $i = 1$ to $n$, we get:
+\[
+  |\E[f(\Pn)] - \E[f(Z)]| \le \frac{C''}{\sqrt{n}}.
+\]
+
+Since this holds for every bounded $C^2$ function $f$ with bounded derivatives, we deduce (by approximating indicator functions) that:
+\[
+  \alpha_n = \sup_x |F_n(x) - \Phi(x)| \le \frac{C}{\sqrt{n}}.
+\]
+
+The constant $C$ can be made explicit (for example $C = \E[|Y|^3]/\sqrt{2\pi}$), but its existence is enough.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{alpha_n_convergence.png}
+  \caption{Convergence of $\alpha_n$ to $0$ on a log-log scale. The line $1/\sqrt{n}$ is dashed.}
+  \label{fig:alpha_convergence}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{alpha_n_times_sqrt_n.png}
+  \caption{The product $\alpha_n\sqrt{n}$ tends to a constant, confirming that $\alpha_n \sim C/\sqrt{n}$.}
+  \label{fig:alpha_produit}
+\end{figure}
+
+\subsection{Conclusion}
+
+We have established:
+\[
+  \frac{c}{\sqrt{n}} \le \alpha_n \le \frac{C}{\sqrt{n}}
+\]
+for $n$ large enough. Hence $\alpha_n = \Theta(1/\sqrt{n})$, that is, $\alpha_n$ decreases exactly like $1/\sqrt{n}$.
+
+\section{Estimation by simulation}
+
+Consider $K$ independent realizations $X_{n,1}, \dots, X_{n,K} \sim \mathrm{Poisson}(n)$. We define:
+\[
+  \phat = \frac{1}{K}\sum_{k=1}^K \mathbbm{1}_{]-\infty,x]}\left(\frac{X_{n,k} - n}{\sqrt{n}}\right),
+\]
+and the estimated error:
+\[
+  \hat{\alpha}_{n,K} = \sup_{x\in\R} |\phat - \Phi(x)|.
+\]
+
+\subsection{Error decomposition}
+
+\[
+  \hat{\alpha}_{n,K} \le \underbrace{\sup_x |\phat - F_n(x)|}_{\text{estimation error } E_{\text{est}}}
+  + \underbrace{\sup_x |F_n(x) - \Phi(x)|}_{\text{approximation error } \alpha_n}.
+\]
+
+\subsection{Order of magnitude of \texorpdfstring{$K$}{K}}
+
+We know that $K\phat \sim \mathrm{Binomial}(K, F_n(x))$. Therefore:
+\[
+  \E[\phat] = F_n(x), \qquad \mathrm{Var}(\phat) = \frac{F_n(x)(1 - F_n(x))}{K} \le \frac{1}{4K}.
+\]
+
+The standard deviation is thus of order $1/\sqrt{K}$. By Chebyshev's inequality, for all $\varepsilon > 0$:
+\[
+  \Pb\bigl(|\phat - F_n(x)| > \varepsilon\bigr) \le \frac{1}{4K\varepsilon^2}.
+\]
+
+The standard deviation of $\phat$ is at most $1/(2\sqrt{K})$. Thus the estimation error $|\phat - F_n(x)|$ is typically of order $1/\sqrt{K}$: for a fixed constant $c$,
+\[
+  \Pb\left(|\phat - F_n(x)| > \frac{c}{\sqrt{K}}\right) \le \frac{1}{4c^2}.
+\]
+
+Taking $c$ large makes this probability arbitrarily small.
+
+We saw that $\alpha_n \sim C/\sqrt{n}$. For the estimation error to be negligible compared to $\alpha_n$, we need:
+\[
+  \frac{1}{\sqrt{K}} \ll \frac{1}{\sqrt{n}} \quad\Longrightarrow\quad K \gg n.
+\]
+
+In practice, we can take $K = n^2$ (or $K = n^{1+\delta}$ with $\delta > 0$). With this choice, $1/\sqrt{K} = 1/n$ is negligible compared to $1/\sqrt{n}$.
+
+\subsection{Checking the claim}
+
+The claim is: $\hat{\alpha}_{n,K_n} \to 0$ faster than $n^{-1/2}$.
+
+With $K_n \gg n$, the estimation error is negligible, so $\hat{\alpha}_{n,K_n} \approx \alpha_n$. But $\alpha_n$ is exactly of order $1/\sqrt{n}$ (we showed $\alpha_n \ge c/\sqrt{n}$). Therefore $\hat{\alpha}_{n,K_n}$ behaves like $1/\sqrt{n}$: it does not go to zero faster than $1/\sqrt{n}$.
+
+\subsection{Difficulties encountered}
+
+\begin{itemize}
+  \item \textbf{Computational cost}: For $n = 10^4$, taking $K = n^2 = 10^8$ requires generating $10^8$ Poisson variables, which is very expensive in time and memory.
+  \item \textbf{Estimator variance}: The estimation error, of order $1/\sqrt{K}$, decreases slowly. For $K = 10^6$, the estimation error is of order $10^{-3}$, which is still comparable to $\alpha_n$ for $n = 10^6$.
+  \item \textbf{Approximating the supremum}: In practice, we cannot test every $x \in \R$. We restrict ourselves to $x \in [-3,3]$ and discretize. This introduces an additional error.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{simulation_vs_K.png}
+  \caption{Simulation-based estimate of $\alpha_n$ for $n = 1000$ as a function of the number of samples $K$. The horizontal line is the exact value $\alpha_n \approx 0.0084$.}
+  \label{fig:simulation}
+\end{figure}
+
+\section{Conclusion}
+
+The rate of convergence of $\alpha_n$ to $0$ is exactly $1/\sqrt{n}$ (it cannot be improved). Observing this rate by simulation would require $K \gg n$, which is costly. In practice, for large $n$, the estimation error hides the approximation error.
+
+\end{document}

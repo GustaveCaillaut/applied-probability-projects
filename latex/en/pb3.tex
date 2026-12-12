@@ -1,0 +1,261 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue}
+
+\graphicspath{{../../Problem_3/plots/}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\one}{\mathbf{1}}
+
+\title{Gaussian Process Regression: from the Bayesian Linear Model of the Course to an Implementation with \texttt{scikit-learn} and by Hand}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{2em}
+
+\section{Introduction}
+
+The goal of this work is to understand, and then reproduce, Gaussian process regression starting from the framework presented in the course notes. The starting point is a \emph{Bayesian linear} model in which the coefficients are Gaussian; we then add a parameter to the model, and the observations are obtained by adding Gaussian noise. In practice, exploring with \texttt{scikit-learn} quickly raises several additional questions: which kernel is actually used, how to introduce a bias, how to interpret the predicted standard deviations, and how to estimate the model's hyperparameters.
+
+\section{The Bayesian linear model of the course}
+
+In the course, we consider the model
+\begin{equation}
+  Y = xW + N,
+\end{equation}
+where $x \in \R^{n\times p}$ is the design matrix, $W \in \R^p$ is a Gaussian random vector and $N \in \R^n$ is independent Gaussian noise. The assumptions are
+\begin{equation}
+  W \sim \mathcal{N}(0, \Gamma_W), \qquad N \sim \mathcal{N}(0, \sigma^2 I_n), \qquad W \perp N.
+\end{equation}
+It follows that the vector of observations has distribution
+\begin{equation}
+  Y \sim \mathcal{N}(0,\, X\Gamma_W X^\top + \sigma^2 I_n).
+\end{equation}
+
+In the Gaussian case, posterior inference is explicit. Once $Y = y$ is observed, the distribution of $W \mid Y = y$ remains Gaussian, with a mean and covariance obtained by Gaussian conditioning. For a new input $x_0 \in \R^p$, if we define
+\begin{equation}
+  Y_0 = x_0^\top W + N_0, \qquad N_0 \sim \mathcal{N}(0, \sigma^2),
+\end{equation}
+then we also directly obtain the conditional expectation and variance of $Y_0 \mid Y = y$.
+
+In this framework, the latent function is linear in $x$.
+
+\section{Using \texttt{scikit-learn}: the role of the kernel}
+
+We first used a \texttt{scikit-learn} \texttt{GaussianProcessRegressor} on synthetic data generated from the nonlinear function
+\begin{equation}
+  f(x) = x\sin x.
+\end{equation}
+
+With the default model, Figure~\ref{fig:rbf} shows that the prediction correctly follows the nonlinearity of the function. This can give the impression that Gaussian process regression naturally produces nonlinear behavior.
+
+In fact, this behavior comes from the kernel. In \texttt{scikit-learn}, if no kernel is specified, the model uses an RBF kernel by default, which defines a much richer covariance than the canonical dot product. This first step therefore highlighted an important point: to understand what the software does, one must distinguish between the theory of the course and the kernel actually chosen in the implementation.
+
+When we explicitly impose a linear \texttt{DotProduct} kernel, Figure~\ref{fig:lin} shows that the behavior changes completely: the prediction becomes affine again, and it can no longer properly approximate a nonlinear function such as $x\sin x$. This comparison was the starting point for everything that follows: the course deals with the linear case, but it seems common practice to change the dot product.
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{xsinx_rbf.png}
+    \caption{Regression with the default kernel}
+    \label{fig:rbf}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{xsinx_linear.png}
+    \caption{Regression with an affine kernel imposed}
+    \label{fig:lin}
+  \end{minipage}
+\end{figure}
+
+\section{Reading the linear model as a Gaussian kernel}
+
+The link between the course model and the kernel formulation appears when rewriting the covariance of the observations. If we set, for $x, x' \in \R^p$,
+\begin{equation}
+  k(x, x') = x^\top \Gamma_W x',
+\end{equation}
+then, for training data $x_1, \dots, x_n$, we write
+\begin{equation}
+  K = \bigl(k(x_i, x_j)\bigr)_{1\le i,j\le n} = X\Gamma_W X^\top.
+\end{equation}
+The covariance of $Y$ then becomes
+\begin{equation}
+  \mathrm{Cov}(Y) = K + \sigma^2 I_n.
+\end{equation}
+
+Moving to the ``kernel'' formalism therefore does not change the model; it simply gives another way of writing it.
+
+This reformulation matters for two reasons. First, it directly explains the behavior of \texttt{scikit-learn} when \texttt{DotProduct} is chosen. Second, it opens the way to more general kernels: replacing $k(x,x') = x^\top\Gamma_W x'$ with another kernel amounts to changing the family of functions the model allows.
+
+\section{Adding a bias: from the linear model to the affine model}
+
+The course model does not explicitly include a bias. Yet, on real data, which we of course standardized, there is no reason for the value at $x = 0$ to be zero. This is also confirmed by the estimate obtained with \texttt{scikit-learn}. It is therefore natural to consider the affine model
+\begin{equation}
+  Y = xW + b\one + N,
+\end{equation}
+where $b$ is a random scalar independent of $W$ and $N$, with
+\begin{equation}
+  b \sim \mathcal{N}(0, \sigma_0^2).
+\end{equation}
+
+We therefore need to redo the course computations. To this end, we introduce
+\begin{equation}
+  \widetilde{W} = \begin{pmatrix} W \\ b \end{pmatrix}, \qquad
+  \widetilde{x} = \begin{pmatrix} x & \one \end{pmatrix}, \qquad
+  \widetilde{\Gamma} = \begin{pmatrix} \Gamma_W & 0 \\ 0 & \sigma_0^2 \end{pmatrix}.
+\end{equation}
+The model can then simply be written
+\begin{equation}
+  Y = \widetilde{x}\widetilde{W} + N.
+\end{equation}
+All the formulas of the course remain valid word for word, replacing $W, X, \Gamma_W$ by their tilde versions and doing the computations blockwise. This rigorously shows that adding a bias is a direct generalization of the initial framework.
+
+We can also make the link with the kernel notation. Expanding the covariance, we get
+\begin{equation}
+  \mathrm{Cov}(Y) = x\Gamma_W x^\top + \sigma_0^2 \one\one^\top + \sigma^2 I_n.
+\end{equation}
+The random bias therefore translates into adding a constant term to the kernel:
+\begin{equation}
+  k(x, x') = x^\top\Gamma_W x' + \sigma_0^2.
+\end{equation}
+In \texttt{scikit-learn}, this is the role of the \texttt{sigma\_0} parameter of the \texttt{DotProduct} kernel. This gives the probabilistic interpretation of this parameter: it controls the prior variance of the global bias.
+
+\section{Noisy synthetic data: validating the linear framework}
+
+After the tests on the nonlinear function $x\sin x$, we return to an example consistent with the assumptions of the course: a noisy linear relationship. In this case, using a \texttt{DotProduct} kernel without bias, together with known Gaussian noise, produces consistent predictions (see Figure~\ref{fig:lin_simu}). This confirms that the linear kernel is not a bad choice in itself; it only becomes inadequate when the true relationship is nonlinear.
+
+This example also clarified the role of noise in \texttt{scikit-learn}: a \texttt{WhiteKernel} must be added to the model, which is not done by default.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.5\textwidth]{linear_synthetic.png}
+  \caption{Gaussian process regression with a linear model}
+  \label{fig:lin_simu}
+\end{figure}
+
+\section{Moving to real data: the \emph{Airfoil} dataset}
+
+The study is then carried out on the \emph{Airfoil Self-Noise} dataset. A preliminary standardization step is essential, because the linear kernel depends directly on the dot products between input vectors. Without normalization, variables on very different scales would artificially dominate the covariance. For example, the frequency in hertz is in the thousands, while other quantities are of order one. The transformation applied to the test data must then be exactly the one learned on the training data.
+
+On this dataset, we will see that the linear kernel with bias appears reasonable: it gives good performance, and the hyperparameter associated with the bias is not negligible. This justifies moving from a strictly linear model to an affine one.
+
+\section{Estimating hyperparameters by maximizing the marginal likelihood}
+
+Once the model is fixed, its hyperparameters remain to be chosen. In our own implementation, we chose to keep
+\begin{equation}
+  \Gamma_W = I_p,
+\end{equation}
+which amounts to using an isotropic linear kernel, and then to estimate the two hyperparameters
+\begin{equation}
+  \theta = (\sigma_0, \sigma).
+\end{equation}
+
+\subsection*{Principle}
+
+The key point is that we do not optimize over the variable $W$ itself. We start from the covariance
+\begin{equation}
+  K_\theta = XX^\top + \sigma_0^2\one\one^\top + \sigma^2 I_n,
+\end{equation}
+and then consider the Gaussian density
+\begin{equation}
+  p(y \mid X, \theta) = \mathcal{N}\bigl(0, K_\theta\bigr)(y).
+\end{equation}
+The log-likelihood is therefore
+\begin{equation}
+  \log p(y \mid X, \theta) = -\frac{1}{2}y^\top K_\theta^{-1} y - \frac{1}{2}\log\det(K_\theta) - \frac{n}{2}\log(2\pi).
+\end{equation}
+We then choose
+\begin{equation}
+  \widehat{\theta} = \arg\max_\theta \log p(y \mid X, \theta).
+\end{equation}
+
+Ideally, in a fully Bayesian approach, we would also put a prior on the hyperparameters and integrate over their posterior distribution. In practice, this strategy is hard to implement, which is why we fix $\sigma_0$. This is an approximation: we choose a hyperparameter that maximizes the marginal likelihood, then carry out all inference conditionally on this choice. This is the same approximation that \texttt{scikit-learn} makes.
+
+Conceptually, this means we distinguish two levels:
+\begin{itemize}
+  \item a \emph{model} level, at which $\sigma_0$ and $\sigma$ are calibrated from the observed data;
+  \item an \emph{inference} level, at which the posterior distribution of the latent variables and the predictive distribution are computed, assuming these hyperparameters are fixed.
+\end{itemize}
+
+\section{Numerical implementation}
+
+We now have all the ingredients to perform the regression. We started by testing the \texttt{scikit-learn} version, but we also tried to implement it ourselves. The results (including the hyperparameter values) are essentially the same.
+
+A naive implementation of maximum likelihood failed for numerical reasons: direct computation of $K^{-1}$, computation of $\det(K)$, and optimization over parameters constrained to be positive. These difficulties were gradually overcome.
+
+The final version relies on three numerical choices that are standard for this kind of problem.
+
+\paragraph{1) Optimizing over log-parameters.}
+We optimize $\log\sigma_0$ and $\log\sigma$ rather than $\sigma_0$ and $\sigma$ themselves. This automatically guarantees positivity and improves the stability of the optimization.
+
+\paragraph{2) Cholesky decomposition.}
+Instead of explicitly computing $K^{-1}$ and $\det(K)$, we factorize
+\begin{equation}
+  K = LL^\top,
+\end{equation}
+with $L$ lower triangular, using the Cholesky decomposition. Then
+\begin{equation}
+  \log\det(K) = 2\sum_{i=1}^n \log L_{ii},
+\end{equation}
+and the term involving the inverse of $K$ is computed by solving a linear system.
+
+\paragraph{3) Adding an epsilon.}
+We replace $K$ by $K + \varepsilon I_n$ with a very small $\varepsilon$, to avoid numerical singularity issues.
+
+Once the hyperparameters are estimated, prediction at a new point $x_*$ uses the quantities
+\begin{equation}
+  k_*(x_*) = Xx_* + \sigma_0^2\one, \qquad k_{**}(x_*) = x_*^\top x_* + \sigma_0^2 + \sigma^2,
+\end{equation}
+and the formulas that can be derived from what was done above
+\begin{align}
+  \E[Y_* \mid Y = y] &= k_*^\top K^{-1} y, \\
+  \mathrm{Var}(Y_* \mid Y = y) &= k_{**} - k_*^\top K^{-1} k_*.
+\end{align}
+When predicting several points at once, the predictive variance naturally becomes a full covariance matrix, so we first obtain a square matrix and then extract its diagonal.
+
+\section{Results}
+
+We can start by looking at the different kernels with \texttt{scikit-learn}, which confirms our choice of model:
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Model} & \textbf{Mean log-likelihood} & \textbf{Remarks} \\
+    \midrule
+    Default kernel (RBF) & $-6.64\times10^9$ & No noise \\
+    RBF kernel + noise & $-6.24$ & Drastic improvement \\
+    Dot product + noise & $-2.97$ & Best model \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparison of Gaussian process regression models in terms of mean predictive log-likelihood.}
+  \label{tab:modeles}
+\end{table}
+
+Next, our own implementation ended up giving results almost identical to those of \texttt{scikit-learn}, for the predicted mean, the marginal predictive variance, and the probabilistic evaluation metrics. In particular, the empirical coverage of the 95\% intervals is very close to the expected value, which indicates that the predicted uncertainty is well calibrated. The log-likelihood is very reasonable, so linear Gaussian process regression is very satisfactory. The regression results can be visualized in one dimension using PCA in Figure~\ref{fig:pca}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\textwidth]{pca_result.png}
+  \caption{Gaussian process regression visualized with PCA}
+  \label{fig:pca}
+\end{figure}
+
+\end{document}

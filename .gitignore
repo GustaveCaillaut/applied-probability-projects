@@ -1,0 +1,12 @@
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# Jupyter / Python
+.ipynb_checkpoints/
+__pycache__/

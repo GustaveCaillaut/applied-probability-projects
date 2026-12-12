@@ -1,0 +1,197 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue}
+
+\graphicspath{{../../Problem_2/plots/}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\one}{\mathbf{1}}
+
+\title{A Study of the PageRank Algorithm:\\ Power Iteration, Random Walk and Weighted Distances}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{2em}
+
+\section{Introduction}
+
+Problem 2 of the project asks us to study PageRank as a Markov chain on a directed graph, to compute its stationary distribution by power iteration, and then to compare this reference with an estimate obtained by simulating a random walk for trajectory lengths $10^3, 10^4, 10^5, 10^6, 10^7$. It also asks us to introduce a distance between permutations in order to compare the rankings produced by the two methods, with an application to a real network as a bonus.
+
+The probabilistic idea behind PageRank is simple: a user moves from a page to one of its outgoing links, but keeps a small probability of teleporting to other pages, to avoid getting stuck in sink nodes or non-communicating components. If $G$ denotes the normalized navigation matrix of the graph and $\Delta$ the uniform off-diagonal teleportation matrix, we work with the transition matrix
+\[
+  P = \alpha G + (1-\alpha)\Delta,
+\]
+with $\alpha = 0.85$. This correction is essential: it makes the chain irreducible, and also aperiodic. Indeed, since all sites are connected, every path can be made in 2 or 3 steps. Since $\gcd(2,3) = 1$, the period is 1.
+
+We observe several interesting phenomena. On the one hand, the random walk reproduces the exact PageRank well once the number of steps becomes large. On the other hand, classical global distances (Spearman or Kendall) can remain fairly high even when the most important vertices are already correctly identified. We will therefore look for metrics better suited to how websites are displayed on Google.
+
+\section{Modeling and methods}
+
+\subsection{Building the PageRank}
+
+We first consider a random directed Erdős--Rényi graph of size $n = 1000$, where each directed edge $(i,j)$, $i \neq j$, is present with probability $p = 0.01$. In the experiment run in the notebook, the graph has 10128 edges and no node without an outgoing link. This could happen, however, and would be compensated by adding the matrix $\Delta$. The matrix $G$ is obtained by normalizing each row of the adjacency matrix, while $\Delta$ redistributes mass uniformly over all other vertices.
+
+We assume that, initially, the user is uniformly distributed over the sites (which does not matter in the limit), and $\pi_n$ is then defined by a recurrence relation. We write $\pi_n$ as a column vector for the Python computations:
+\[
+  \pi_0 = \frac{1}{n}\begin{pmatrix}1\\ \vdots\\ 1\end{pmatrix}
+  \quad ; \quad
+  \pi_{n+1} = P^\top \pi_n
+\]
+
+The stationary distribution $\pi$ is then defined by
+\[
+  \pi = P^\top \pi, \qquad \sum_{i=1}^n \pi_i = 1.
+\]
+
+We first estimate this distribution by power iteration. At each iteration, we replace $\pi^{(m)}$ with $P^\top \pi^{(m)}$ until the $\ell^1$ distance between two successive iterates is below $10^{-9}$ (an arbitrary threshold). This method has two advantages: it is very simple to implement, and it corresponds exactly to the original definition of $\pi$ in the Markov chain framework.
+
+\subsection{Random walk estimation}
+
+The second approach does not compute the stationary distribution explicitly. We simulate a trajectory $X_0, X_1, \dots, X_{T-1}$ of the Markov chain given by $P$ and estimate the stationary probability by the empirical visit frequencies
+\[
+  \widehat{\pi}_i(T) = \frac{1}{T}\sum_{t=0}^{T-1} \mathbf{1}_{\{X_t = i\}}.
+\]
+
+$P$ is recurrent, so the ergodic theorem applies, and with $f = \mathbf{1}_{\{i\}}$ we have
+\[
+  \widehat{\pi}_i(T) \xrightarrow[T\to+\infty]{} \pi_i
+\]
+
+Sampling a jump was made efficient by precomputing, for each row of $P$, its cumulative distribution function and then using a binary search via \texttt{searchsorted}. This is faster than drawing a vertex each time from the explicit probability vector.
+
+The costs of the two approaches are of a different nature, however. Power iteration requires handling a transition matrix, hence memory and matrix-vector products. The random walk, on the other hand, is extremely light in memory, but given its random nature we expect its error to decrease more slowly.
+
+\subsection{Comparing rankings}
+
+The stationary vector induces a ranking of the vertices in decreasing order of importance. If $\sigma_m$ denotes the permutation given by power iteration and $\sigma_s^n$ the one obtained with a walk of length $10^n$, we need to choose a distance between permutations.
+
+We first study two classical distances:
+\begin{itemize}
+  \item the Spearman distance (or \emph{footrule}), which sums the absolute rank differences;
+  \item the Kendall distance, which counts the pairs whose relative order is inverted.
+\end{itemize}
+
+We also try precision at $k$ (P@K), which measures the number of sites the two permutations have in common up to rank $k$. This way we can focus on the top sites, which may matter more to us than the rest.
+
+Finally, we introduce weighted versions of Spearman and Kendall, where the contribution of a vertex or a pair is multiplied by a weight that decreases with the reference rank. Three families were tested: $1/i$, $1/i^2$ and $1/\log_2(i+1)$. The $1/i^2$ scheme puts almost all the attention on the very first positions; the logarithmic scheme is more gradual; the harmonic weighting $1/i$ is a compromise. This idea seems to be the most interesting point of the work, because it ties the metric back to the actual application goal: in practice, we care much more about the top ten or fifty vertices than about the last ones. Unlike P@K, however, it takes the order of the sites into account.
+
+\section{Results on the random graph}
+
+\subsection{Convergence of power iteration}
+
+On the random graph of size 1000, power iteration converges in only 17 iterations, reaching a final difference of about $3\times10^{-10}$ in $\ell^1$ norm. This is a very satisfying result: despite the size of the graph, the teleportation-modified chain mixes quickly and the numerical reference is obtained at moderate cost.
+
+Figure~\ref{fig:pi_m} shows an almost perfect geometric convergence: all 17 iterations are aligned when plotted on a log scale. This is consistent with the geometric behavior induced by the algorithm.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{power_iteration_convergence.png}
+  \caption{Convergence of $\pi_n$ with the power iteration method}
+  \label{fig:pi_m}
+\end{figure}
+
+\subsection{Approximating \texorpdfstring{$\pi$}{pi} with a random walk}
+
+The mean componentwise error between $\widehat{\pi}(T)$ and $\pi$ decreases steadily. Figure~\ref{fig:pi_s} shows that the decrease is indeed polynomial. The rate of decrease is then $x^{-a}$, with
+\begin{align*}
+  a &= -1.1591/\ln 10 \\
+    &= -0.503
+\end{align*}
+since the plot uses base 10. We do get square-root convergence, which is fully consistent with the convergence rate of empirical means. One can in fact show that the bias is of order $O(\frac{1}{n})$ and the standard deviation of order $O(\frac{1}{\sqrt{n}})$, hence the result. We can go even further with a form of the CLT showing that the error distribution tends to a Gaussian, as illustrated in Figure~\ref{fig:erreurs}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\textwidth]{random_walk_convergence.png}
+  \caption{Convergence of $\widehat{\pi}$ with the random walk method}
+  \label{fig:pi_s}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{random_walk_error_distribution.png}
+  \caption{Distribution of the errors of $\pi_s$ for different $n$}
+  \label{fig:erreurs}
+\end{figure}
+
+The random walk is therefore statistically correct, but it pays in trajectory length for what it saves in matrix storage.
+
+\subsection{Distances between rankings}
+
+See the notebook for implementation details of the distances. All of them were normalized to have a maximum of 1, and to equal 0 when the permutations are identical. Table~\ref{tab:aleatoire} summarizes the main results obtained on the random graph.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lccccccc}
+    \toprule
+    $T$ & Spearman & Kendall & P@10 & P@50 & $wS_{1/r}$ & $wS_{1/r^2}$ & $wK_{1/r}$ \\
+    \midrule
+    $10^3$ & 0.5744 & 0.4222 & 0.10 & 0.14 & 0.3278 & 0.1445 & 0.3034 \\
+    $10^4$ & 0.3771 & 0.2693 & 0.20 & 0.36 & 0.1840 & 0.1167 & 0.1638 \\
+    $10^5$ & 0.1464 & 0.1044 & 0.60 & 0.74 & 0.0420 & 0.0041 & 0.0329 \\
+    $10^6$ & 0.0489 & 0.0343 & 0.90 & 0.88 & 0.0132 & 0.0020 & 0.0091 \\
+    $10^7$ & 0.0157 & 0.0106 & 0.90 & 0.98 & 0.0041 & 0.0001 & 0.0026 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparison between the ranking obtained by power iteration and the one from the random walk on the Erdős--Rényi graph. $wS$ and $wK$ denote weighted Spearman and weighted Kendall, respectively.}
+  \label{tab:aleatoire}
+\end{table}
+
+Several remarks are in order. First, Spearman and Kendall do decrease towards zero, which confirms the overall consistency of the two rankings. The two do not measure the same thing: Spearman reflects position, and Kendall the preservation of order. It is hard for me to judge which one is more relevant for a search engine (especially in the context of monetization), so we use both.
+
+But their values remain fairly high for intermediate values of $T$: for example, at $10^5$ steps, the Spearman distance is still 0.1464. Looking at this metric alone, one might conclude that the ranking is still quite far from the reference. These distances are indeed relevant for comparing two rankings globally, but they have an important limitation in the context of PageRank: they treat an error at the top of the ranking the same way as an error at the very bottom.
+
+This diagnosis is too pessimistic as soon as we mostly care about the top of the list. Indeed, we can look at another metric, precision at $k$. We then see that top-10 precision is already 0.60 at $10^5$ steps and reaches 0.90 from $10^6$ steps on.
+
+However, this precision measure completely ignores order: if the top 10 were fully reversed, it would still give a perfect score. We therefore use a new, weighted form of distance. This way we keep the importance of position, while giving more weight to the top results. The weighted distances then drop much faster: Spearman weighted by $1/r^2$ falls to 0.0041 at $10^5$ steps, then to $1.18\times10^{-4}$ at $10^7$. This means that the remaining errors are mostly on vertices of medium or low rank, while the head of the ranking is already captured very well.
+
+In other words, the weightings change how the result is interpreted. Uniform distances answer the question ``are the two permutations globally close?'', whereas weighted distances rather answer ``are the most important vertices ranked correctly?''. For a search engine or recommendation application, the second question seems to be the right one.
+
+\section{Moving to real graphs}
+
+We then applied the same approach to a social network and to a citation graph. In the notebook we test two real datasets: the SNAP \texttt{wiki-Vote} network and the \texttt{Cit-HepTh} citation graph. This part matters because it shows that the conclusions observed on the random graph are not an artifact of an overly simple model. Here we had to use other computation methods that do not store the graph matrix explicitly, since it is quite \emph{sparse}.
+
+On \texttt{wiki-Vote} (7115 nodes, 103689 edges), power iteration converges in 26 iterations and the implementation is validated numerically against \texttt{networkx}, with a maximum error of $3.29\times10^{-7}$. The performance comparisons that follow therefore do not rely on a questionable approximation of the reference. The random walk then gives the results in Table~\ref{tab:wikivote}.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcccccc}
+    \toprule
+    $T$ & Spearman & Kendall & P@10 & P@50 & P@100 & $wS_{1/r}$ \\
+    \midrule
+    $10^4$ & 0.3769 & 0.3024 & 0.70 & 0.68 & 0.76 & 0.0679 \\
+    $10^5$ & 0.3444 & 0.2579 & 0.90 & 0.86 & 0.90 & 0.0428 \\
+    $10^6$ & 0.3114 & 0.2315 & 1.00 & 0.98 & 0.97 & 0.0344 \\
+    $10^7$ & 0.3009 & 0.2268 & 1.00 & 0.98 & 0.99 & 0.0322 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Results on the \texttt{wiki-Vote} graph.}
+  \label{tab:wikivote}
+\end{table}
+
+The contrast between global distances and top-focused metrics is even sharper here. Even at $10^7$ steps, the Spearman and Kendall distances remain non-negligible, around 0.30 and 0.23. Yet the top 10 is recovered exactly and the top 100 is almost perfect. This suggests that the large rank differences mostly concern a large mass of low-influence nodes, which are probably hard to order precisely because their PageRank scores are very close. In this situation, a uniform distance severely penalizes errors that matter little in practice.
+
+The \texttt{Cit-HepTh} citation graph reinforces this reading. With 27770 nodes and 352807 edges, sparse power iteration converges in 95 iterations. The top articles obtained appear stable, and the random walk recovers the exact top 10 from $10^6$ steps on. Above all, the global Spearman distance goes from 0.3849 to 0.0976 between $10^5$ and $10^7$ steps, while the $1/r$-weighted Spearman is already down to 0.0089 at $10^7$. Here again, the hierarchy of the dominant vertices is much more robust than the full ordering of tens of thousands of nodes.
+
+\section{Discussion}
+
+The main lesson of the project is that two levels of comparison must be distinguished. If we want to approximate the entire stationary vector or the full permutation, power iteration is clearly the best solution whenever matrix-vector products are feasible. It converges quickly, gives a deterministic reference, and its validation on \texttt{wiki-Vote} shows that it is numerically reliable.
+
+The random walk, by contrast, is a statistical method. It is attractive when the full matrix is too expensive to store, or when outgoing neighbors can be sampled locally without materializing the whole graph. Its drawback is its statistical slowness. Nevertheless, if the goal is not the exhaustive ranking but only identifying the most influential vertices, it becomes competitive. This is exactly what the weighted metrics reveal.
+
+\end{document}

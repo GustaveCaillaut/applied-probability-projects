@@ -1,0 +1,261 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue}
+
+\graphicspath{{../../Problem_3/fr/plots/}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\one}{\mathbf{1}}
+
+\title{Régression gaussienne : du modèle linéaire bayésien du cours à une implémentation avec \texttt{scikit-learn} et à la main}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{2em}
+
+\section{Introduction}
+
+L'objectif de ce travail est de comprendre, puis de reproduire, une régression gaussienne à partir du cadre présenté dans le polycopié. Le point de départ est un modèle \emph{linéaire bayésien} dans lequel les coefficients sont gaussiens, puis nous ajouterons un paramètre au modèle, les observations sont alors obtenues en ajoutant un bruit gaussien. En pratique, l'exploration avec \texttt{scikit-learn} montre rapidement que plusieurs questions supplémentaires apparaissent : quel noyau est réellement utilisé, comment introduire un biais, comment interpréter les écarts-types prédits, et comment estimer les hyperparamètres du modèle.
+
+\section{Le modèle linéaire bayésien du cours}
+
+Dans le cours, on considère le modèle
+\begin{equation}
+  Y = xW + N,
+\end{equation}
+où $x \in \R^{n\times p}$ est la matrice de design, $W \in \R^p$ est un vecteur aléatoire gaussien et $N \in \R^n$ un bruit gaussien indépendant. Les hypothèses sont
+\begin{equation}
+  W \sim \mathcal{N}(0, \Gamma_W), \qquad N \sim \mathcal{N}(0, \sigma^2 I_n), \qquad W \perp N.
+\end{equation}
+On en déduit que le vecteur des observations suit la loi
+\begin{equation}
+  Y \sim \mathcal{N}(0,\, X\Gamma_W X^\top + \sigma^2 I_n).
+\end{equation}
+
+Dans le cas gaussien, l'inférence a posteriori est explicite. Une fois $Y = y$ observé, la loi de $W \mid Y = y$ reste gaussienne, avec une moyenne et une covariance obtenues par conditionnement gaussien. Pour une nouvelle entrée $x_0 \in \R^p$, si l'on définit
+\begin{equation}
+  Y_0 = x_0^\top W + N_0, \qquad N_0 \sim \mathcal{N}(0, \sigma^2),
+\end{equation}
+alors on obtient aussi directement l'espérance et la variance conditionnelles de $Y_0 \mid Y = y$.
+
+Dans ce cadre, la fonction latente est linéaire en $x$.
+
+\section{Utilisation de \texttt{scikit-learn} : le rôle du noyau}
+
+Nous avons d'abord utilisé un \texttt{GaussianProcessRegressor} de \texttt{scikit-learn} sur des données synthétiques générées à partir de la fonction non linéaire
+\begin{equation}
+  f(x) = x\sin x.
+\end{equation}
+
+Avec le modèle par défaut, on voit sur~\ref{fig:rbf} que la prédiction suit correctement la non-linéarité de la fonction. Cela peut donner l'impression qu'une régression gaussienne sait naturellement produire des comportements non linéaires.
+
+En réalité, ce comportement vient du noyau utilisé. Dans \texttt{scikit-learn}, si aucun noyau n'est précisé, le modèle emploie par défaut un noyau de type RBF, qui définit une covariance bien plus riche que le produit scalaire canonique. Cette première étape a donc mis en évidence un point important : pour comprendre ce que fait le logiciel, il faut distinguer la théorie du cours et le choix effectif du noyau dans l'implémentation.
+
+Lorsque l'on impose explicitement un noyau linéaire \texttt{DotProduct}, on voit sur~\ref{fig:lin} que le comportement change complètement : la prédiction redevient affine, et elle ne peut plus approcher convenablement une fonction non linéaire comme $x\sin x$. Cette comparaison a servi de point de départ à toute la suite : le cours traite du cas linéaire, mais il semble usuel de changer le produit scalaire.
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{xsinx_RBF.png}
+    \caption{Régression avec le kernel par défaut}
+    \label{fig:rbf}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{xsinx_lineaire.png}
+    \caption{Régression en imposant un kernel affine}
+    \label{fig:lin}
+  \end{minipage}
+\end{figure}
+
+\section{Lecture du modèle linéaire comme noyau gaussien}
+
+Le lien entre le modèle du cours et la formulation par noyau apparaît en réécrivant la covariance des observations. Si l'on fixe pour $x, x' \in \R^p$
+\begin{equation}
+  k(x, x') = x^\top \Gamma_W x',
+\end{equation}
+alors, pour des données d'entraînement $x_1, \dots, x_n$, on note
+\begin{equation}
+  K = \bigl(k(x_i, x_j)\bigr)_{1\le i,j\le n} = X\Gamma_W X^\top.
+\end{equation}
+La covariance de $Y$ devient alors
+\begin{equation}
+  \mathrm{Cov}(Y) = K + \sigma^2 I_n.
+\end{equation}
+
+Le passage au formalisme « noyau » ne change donc pas le modèle ; il donne simplement une autre manière de l'écrire.
+
+Cette reformulation est importante pour deux raisons. D'abord, elle permet de comprendre directement le comportement de \texttt{scikit-learn} lorsqu'on choisit \texttt{DotProduct}. Ensuite, elle ouvre la voie à des noyaux plus généraux : remplacer $k(x,x') = x^\top\Gamma_W x'$ par un autre noyau revient à changer la famille de fonctions autorisées par le modèle.
+
+\section{Ajout d'un biais : du modèle linéaire au modèle affine}
+
+Le modèle du cours ne contient pas explicitement de biais. Or, sur les données réelles, qu'on a bien sûr centrées-réduites, le terme en $x = 0$ n'a pas de raison d'être nul. Cela est d'ailleurs confirmé par l'estimation obtenue avec \texttt{scikit-learn}. Il est donc naturel de considérer le modèle affine
+\begin{equation}
+  Y = xW + b\one + N,
+\end{equation}
+où $b$ est un scalaire aléatoire indépendant de $W$ et de $N$, avec
+\begin{equation}
+  b \sim \mathcal{N}(0, \sigma_0^2).
+\end{equation}
+
+On doit donc refaire les calculs du cours. Pour cela, on introduit
+\begin{equation}
+  \widetilde{W} = \begin{pmatrix} W \\ b \end{pmatrix}, \qquad
+  \widetilde{x} = \begin{pmatrix} x & \one \end{pmatrix}, \qquad
+  \widetilde{\Gamma} = \begin{pmatrix} \Gamma_W & 0 \\ 0 & \sigma_0^2 \end{pmatrix}.
+\end{equation}
+Alors le modèle s'écrit simplement
+\begin{equation}
+  Y = \widetilde{x}\widetilde{W} + N.
+\end{equation}
+Toutes les formules du cours restent valables mot pour mot en remplaçant $W, X, \Gamma_W$ par leurs versions tilde et en faisant les calculs par blocs. Cela prouve rigoureusement que l'ajout d'un biais est une généralisation directe du cadre initial.
+
+On peut aussi faire le lien avec la notation du noyau. En effet, en développant la covariance, on obtient
+\begin{equation}
+  \mathrm{Cov}(Y) = x\Gamma_W x^\top + \sigma_0^2 \one\one^\top + \sigma^2 I_n.
+\end{equation}
+Le biais aléatoire se traduit donc par l'ajout d'un terme constant dans le noyau :
+\begin{equation}
+  k(x, x') = x^\top\Gamma_W x' + \sigma_0^2.
+\end{equation}
+Dans \texttt{scikit-learn}, c'est le rôle du paramètre \texttt{sigma\_0} du noyau \texttt{DotProduct}. On retrouve ainsi l'interprétation probabiliste de ce paramètre : il contrôle la variance a priori du biais global.
+
+\section{Données synthétiques bruitées : validation du cadre linéaire}
+
+Après les tests sur la fonction non linéaire $x\sin x$, on revient donc à un exemple compatible avec les hypothèses du cours : une relation linéaire bruitée. Dans ce cas, l'utilisation d'un noyau \texttt{DotProduct} sans biais, et d'un bruit gaussien connu, produit des prédictions cohérentes (voir~\ref{fig:lin_simu}). Ceci valide le fait que le noyau linéaire n'est pas un mauvais choix en soi ; il devient inadéquat seulement lorsque la vraie relation est non linéaire.
+
+Elle a également permis de clarifier le rôle du bruit dans \texttt{scikit-learn}. Il faut utiliser un \texttt{WhiteKernel} en plus dans le modèle, ce qui n'est pas fait par défaut.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.5\textwidth]{lineaire_simu.png}
+  \caption{Régression gaussienne avec un modèle linéaire}
+  \label{fig:lin_simu}
+\end{figure}
+
+\section{Passage aux données réelles : le jeu \emph{Airfoil}}
+
+L'étude est ensuite menée sur le jeu de données \emph{Airfoil Self-Noise}. Une étape préliminaire de standardisation est indispensable, car le noyau linéaire dépend directement des produits scalaires entre vecteurs d'entrée. Sans normalisation, des variables portées à des échelles très différentes domineraient artificiellement la covariance. Par exemple la fréquence en Hertz vaut plusieurs milliers, alors que d'autres grandeurs sont de l'ordre de l'unité. La transformation utilisée sur les données de test doit ensuite être exactement celle apprise sur les données d'entraînement.
+
+Sur ce jeu de données, nous verrons que le noyau linéaire avec biais apparaît raisonnable : il donne des performances correctes, et l'hyperparamètre associé au biais n'est pas négligeable. Cela justifie le passage d'un modèle strictement linéaire à un modèle affine.
+
+\section{Estimation des hyperparamètres par maximum de vraisemblance marginale}
+
+Une fois le modèle fixé, il reste à choisir ses hyperparamètres. Dans l'implémentation maison, on a choisi de garder
+\begin{equation}
+  \Gamma_W = I_p,
+\end{equation}
+ce qui revient à prendre un noyau linéaire isotrope, puis d'estimer les deux hyperparamètres
+\begin{equation}
+  \theta = (\sigma_0, \sigma).
+\end{equation}
+
+\subsection*{Principe}
+
+Le point clé est que l'on n'optimise pas la variable $W$ elle-même. On part de la covariance
+\begin{equation}
+  K_\theta = XX^\top + \sigma_0^2\one\one^\top + \sigma^2 I_n,
+\end{equation}
+puis on considère la densité gaussienne
+\begin{equation}
+  p(y \mid X, \theta) = \mathcal{N}\bigl(0, K_\theta\bigr)(y).
+\end{equation}
+La log-vraisemblance vaut donc
+\begin{equation}
+  \log p(y \mid X, \theta) = -\frac{1}{2}y^\top K_\theta^{-1} y - \frac{1}{2}\log\det(K_\theta) - \frac{n}{2}\log(2\pi).
+\end{equation}
+On choisit alors
+\begin{equation}
+  \widehat{\theta} = \arg\max_\theta \log p(y \mid X, \theta).
+\end{equation}
+
+Idéalement, dans une approche bayésienne complète, il faudrait aussi mettre un prior sur les hyperparamètres et intégrer sur leur loi a posteriori. En pratique, cette stratégie est difficile à mettre en place, c'est pour cela qu'on fixe $\sigma_0$. C'est une approximation : on choisit un hyperparamètre optimisant la vraisemblance marginale, puis on effectue toute l'inférence conditionnellement à ce choix. Cette approximation est celle effectuée par \texttt{scikit-learn}.
+
+Conceptuellement, cela signifie que l'on distingue deux niveaux :
+\begin{itemize}
+  \item un niveau \emph{modèle}, dans lequel on calibre $\sigma_0$ et $\sigma$ à partir des données observées ;
+  \item un niveau \emph{inférence}, dans lequel on calcule la loi a posteriori des variables latentes et la distribution prédictive en supposant ces hyperparamètres fixés.
+\end{itemize}
+
+\section{Implémentation numérique}
+
+On a donc tous les éléments pour effectuer la régression. Nous avons commencé par tester la version de \texttt{scikit-learn}, mais nous essayons aussi de l'implémenter nous-mêmes. Les résultats trouvés (dont les valeurs des hyperparamètres) sont sensiblement les mêmes.
+
+La tentative d'implémentation naïve du maximum de vraisemblance a échoué pour des raisons numériques : calcul direct de $K^{-1}$, calcul de $\det(K)$, et optimisation sur des paramètres contraints à être positifs. Ces difficultés ont été progressivement levées.
+
+La version finale repose sur trois choix numériques usuels pour ce genre de problèmes.
+
+\paragraph{1) Optimisation en paramètres logarithmiques.}
+On optimise $\log\sigma_0$ et $\log\sigma$ plutôt que $\sigma_0$ et $\sigma$ eux-mêmes. Cela garantit automatiquement la positivité et améliore la stabilité de l'optimisation.
+
+\paragraph{2) Décomposition de Cholesky.}
+Au lieu de calculer explicitement $K^{-1}$ et $\det(K)$, on factorise
+\begin{equation}
+  K = LL^\top,
+\end{equation}
+avec $L$ triangulaire inférieure, via la décomposition de Cholesky. Alors
+\begin{equation}
+  \log\det(K) = 2\sum_{i=1}^n \log L_{ii},
+\end{equation}
+et le terme avec l'inverse de $K$ est calculé en résolvant un système linéaire.
+
+\paragraph{3) Ajout d'un epsilon.}
+On remplace $K$ par $K + \varepsilon I_n$ avec $\varepsilon$ très petit, pour éviter les problèmes numériques de singularité.
+
+Une fois les hyperparamètres estimés, la prédiction sur un nouveau point $x_*$ se fait à l'aide des quantités
+\begin{equation}
+  k_*(x_*) = Xx_* + \sigma_0^2\one, \qquad k_{**}(x_*) = x_*^\top x_* + \sigma_0^2 + \sigma^2,
+\end{equation}
+et des formules qu'on peut retrouver à l'aide de ce qui a été fait plus haut
+\begin{align}
+  \E[Y_* \mid Y = y] &= k_*^\top K^{-1} y, \\
+  \mathrm{Var}(Y_* \mid Y = y) &= k_{**} - k_*^\top K^{-1} k_*.
+\end{align}
+Lorsque l'on prédit plusieurs points simultanément, la variance prédictive devient naturellement une matrice de covariance complète, donc on récupère d'abord une matrice carrée dont on extrait la diagonale.
+
+\section{Résultats}
+
+On peut commencer par regarder l'utilisation des différents noyaux avec \texttt{scikit-learn}, confirmant notre choix de modèle :
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Modèle} & \textbf{Mean log-likelihood} & \textbf{Remarques} \\
+    \midrule
+    Kernel par défaut (RBF) & $-6.64\times10^9$ & Sans bruit \\
+    Kernel RBF + bruit & $-6.24$ & Amélioration drastique \\
+    Produit scalaire + bruit & $-2.97$ & Meilleur modèle \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparaison des modèles de régression gaussienne en termes de log-vraisemblance prédictive moyenne.}
+  \label{tab:modeles}
+\end{table}
+
+Ensuite, l'implémentation maison a finalement donné des résultats presque identiques à ceux de \texttt{scikit-learn}, à la fois sur la moyenne prédite, sur la variance prédictive marginale et sur les métriques d'évaluation probabiliste. En particulier, la couverture empirique des intervalles à 95\% est très proche de la valeur attendue, ce qui indique que l'incertitude prédite est correctement calibrée. La log-vraisemblance donne une valeur très raisonnable, la régression gaussienne linéaire est donc très satisfaisante. On peut visualiser avec une PCA, en une dimension, les résultats de la régression sur la figure~\ref{fig:pca}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\textwidth]{resultat_pca.png}
+  \caption{Représentation de la régression gaussienne via PCA}
+  \label{fig:pca}
+\end{figure}
+
+\end{document}
